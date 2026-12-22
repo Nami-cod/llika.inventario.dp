@@ -338,6 +338,11 @@ section .btn-portada:hover {
     padding: 24px 18px;
     text-align: center;
     box-shadow: var(--sombra-suave);
+    cursor: pointer;
+}
+
+.tarjeta-info :hover{
+    transform: translateY(-2px);
 }
 
 .tarjeta-info .icono {
@@ -366,7 +371,7 @@ footer {
     border-radius: var(--radio-borde);
 }
 
-/* PANTALLAS PEQUEÑAS */
+/* responsivo */
 @media (max-width: 700px) {
     body {
         margin-left: 0;
