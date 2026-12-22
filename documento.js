@@ -370,9 +370,8 @@ function cancelarEdicion() {
     mostrarNumeroSiguiente();
 }
 
-// Capturas de pantalla (solo para la Orden de trabajo): se pueden pegar desde el portapapeles o subir desde archivos.
 const MAX_CAPTURAS = 6;
-const LADO_MAX_CAPTURA = 1400;   // píxeles del lado mayor: se reducen para que el PDF no pese demasiado
+const LADO_MAX_CAPTURA = 2000;   // píxeles del lado mayor: se reducen para que el PDF no pese demasiado
 let capturasActuales = [];       // [{ data: 'data:image/jpeg;base64,...', w, h }]
 
 function ordenVisible() {
@@ -397,7 +396,7 @@ function comprimirImagen(archivo) {
             ctx.fillRect(0, 0, w, h);
             ctx.drawImage(img, 0, 0, w, h);
             URL.revokeObjectURL(url);
-            resolve({ data: lienzo.toDataURL('image/jpeg', 0.85), w, h });
+            resolve({ data: lienzo.toDataURL('image/jpeg', 0.92), w, h });
         };
         img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagen no válida')); };
         img.src = url;
@@ -419,10 +418,6 @@ async function agregarCapturas(archivos) {
     dibujarMiniaturas();
 }
 
-function agregarDesdeArchivos(input) {
-    agregarCapturas(Array.from(input.files || []));
-    input.value = '';
-}
 
 function dibujarMiniaturas() {
     document.getElementById('miniaturas').innerHTML = capturasActuales
