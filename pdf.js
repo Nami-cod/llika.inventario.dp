@@ -64,6 +64,7 @@ function casilla(pdf, x, y, marcada) {
 }
 
 // "ETIQUETA: valor" (etiqueta en negrita). Si el valor está vacío dibuja una línea para escribir a mano.
+// Devuelve cuántas líneas ocupó.
 function campo(pdf, etiqueta, valor, x, y, anchoMax, pt = 9) {
     fuente(pdf, 'bold', pt);
     escribir(pdf, etiqueta, x, y);
@@ -216,10 +217,8 @@ function crearPDFEgreso(d, items) {
     return pdf;
 }
 
-// ------------------------------------------------------
 // 2) ORDEN DE TRABAJO
-// ------------------------------------------------------
-function crearPDFOrden(d, items) {
+function crearPDFOrden(d, items, capturas = []) {
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
     const personal = Array.isArray(d.Personal) ? d.Personal : String(d.Personal || '').split(';').map(x => x.trim()).filter(Boolean);
@@ -376,5 +375,30 @@ function crearPDFOrden(d, items) {
     escribir(pdf, SUPERVISOR_NOMBRE, MARGEN + W * 0.75, y, 'center');
     escribir(pdf, SUPERVISOR_CARGO, MARGEN + W * 0.75, y + 4.5, 'center');
 
+    dibujarAnexos(pdf, capturas, d.Numero);
     return pdf;
+}
+
+// Hojas finales con las capturas pegadas: 2 por hoja, ajustadas sin deformarse
+function dibujarAnexos(pdf, capturas, numero) {
+    if (!capturas || !capturas.length) return;
+    const POR_HOJA = 2;
+    const encabezado = 14;
+    const hueco = 6;
+    const altoCaja = (A4_ALTO - 2 * MARGEN - encabezado - hueco * (POR_HOJA - 1)) / POR_HOJA;
+    capturas.forEach((c, i) => {
+        if (i % POR_HOJA === 0) {
+            pdf.addPage();
+            fuente(pdf, 'bold', 12);
+            escribir(pdf, `ANEXOS - CAPTURAS  (Orden N° ${numero || ''})`, MARGEN + ANCHO_UTIL / 2, MARGEN + 4, 'center');
+        }
+        const escala = Math.min(ANCHO_UTIL / c.w, altoCaja / c.h);
+        const w = c.w * escala, h = c.h * escala;
+        const x = MARGEN + (ANCHO_UTIL - w) / 2;
+        const yCaja = MARGEN + encabezado + (i % POR_HOJA) * (altoCaja + hueco);
+        pdf.addImage(c.data, 'JPEG', x, yCaja, w, h);
+        pdf.setDrawColor(150);
+        pdf.setLineWidth(0.2);
+        pdf.rect(x, yCaja, w, h);
+    });
 }

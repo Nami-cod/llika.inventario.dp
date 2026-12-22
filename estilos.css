@@ -417,3 +417,10 @@ footer {
     padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 14px;
 }
 #avisoEdicion button { margin-left: 8px; }
+
+#zonaPegado { border: 2px dashed #9ca3af; border-radius: 8px; padding: 18px; text-align: center; color: #6b7280; background: #f9fafb; margin-bottom: 8px; cursor: pointer; }
+#zonaPegado:focus { outline: none; border-color: #1e3a8a; background: #eff6ff; }
+#miniaturas { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
+.miniatura { position: relative; width: 140px; border: 1px solid #d1d5db; border-radius: 6px; overflow: hidden; background: #fff; }
+.miniatura img { display: block; width: 100%; height: 100px; object-fit: cover; }
+.miniatura button { position: absolute; top: 4px; right: 4px; width: auto; margin: 0; padding: 2px 8px; font-size: 12px; background: #b91c1c; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }

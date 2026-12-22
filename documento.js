@@ -26,6 +26,7 @@ function cambiarTipoDoc() {
     ['camposEgreso', 'camposEgresoObra'].forEach(id => { document.getElementById(id).style.display = esOrden ? 'none' : 'block'; });
     document.getElementById('opcionDescuento').style.display = esOrden ? 'none' : 'block';
     document.getElementById('campoFecha').style.display = esOrden ? 'none' : 'block';   // la Orden solo usa fecha de solicitud y de culminación
+    document.getElementById('campoCapturas').style.display = esOrden ? 'block' : 'none';
     mostrarNumeroSiguiente();
 }
 
@@ -189,8 +190,8 @@ function nombreArchivo(d) {
     return `${d.Tipo === 'EGRESO' ? 'egreso' : 'orden'}_${String(d.Numero).replace(/[^\w\-]+/g, '_')}.pdf`;
 }
 
-function crearPDF(d, items) {
-    return d.Tipo === 'EGRESO' ? crearPDFEgreso(d, items) : crearPDFOrden(d, items);
+function crearPDF(d, items, capturas = []) {
+    return d.Tipo === 'EGRESO' ? crearPDFEgreso(d, items) : crearPDFOrden(d, items, capturas);
 }
 
 async function descargarPDF() {
@@ -202,6 +203,7 @@ async function descargarPDF() {
 
     const d = leerFormulario();
     const items = obtenerItems();
+    const capturas = capturasActuales.slice();   // solo van al PDF; no se envían a la base de datos
     const capacidad = d.Tipo === 'EGRESO' ? CAPACIDAD_EGRESO : CAPACIDAD_ORDEN;
     if (items.length > capacidad) {
         return toast(`Máximo ${capacidad} ítems por documento y tienes ${items.length}. Divide el documento en dos.`, 'error');
@@ -236,7 +238,8 @@ async function descargarPDF() {
         }
 
         // 3) PDF con el número definitivo
-        crearPDF(d, items).save(nombreArchivo(d));
+        crearPDF(d, items, d.Tipo === 'ORDEN' ? capturas : []).save(nombreArchivo(d));
+        limpiarCapturas();
         toast(`Documento ${res.numero} ${editandoId !== null ? 'actualizado' : 'guardado'} y PDF descargado`, 'ok');
         if (editandoId !== null) cancelarEdicion();
         cargarDatosDocumento();
@@ -285,11 +288,10 @@ function redescargarDocumento(id) {
     crearPDF({ ...d, Personal: String(d.Personal || '').split(';').map(x => x.trim()).filter(Boolean) }, items).save(nombreArchivo(d));
 }
 
-// ======================================================
 // EDITAR UN DOCUMENTO YA GENERADO
 // Carga sus datos guardados en el formulario. Al guardar se actualiza el MISMO documento (mismo número)
 // y, si es un Egreso, el inventario solo se ajusta por la diferencia.
-// ======================================================
+
 function ponerTexto(id, valor) {
     document.getElementById(id).value = (valor === undefined || valor === null) ? '' : valor;
 }
@@ -343,7 +345,7 @@ function editarDocumento(id) {
     });
     for (let i = items.length; i < 3; i++) agregarFilaItem();
 
-    document.getElementById('textoEdicion').textContent = `Editando ${d.Tipo === 'EGRESO' ? 'el Egreso' : 'la Orden de Trabajo'} N° ${d.Numero}. Al guardar se actualiza este mismo documento.`;
+    document.getElementById('textoEdicion').textContent = `Editando ${d.Tipo === 'EGRESO' ? 'el Egreso' : 'la Orden de Trabajo'} N° ${d.Numero}. Al guardar se actualiza este mismo documento.` + (d.Tipo === 'ORDEN' ? ' Las capturas no se guardan: si las quieres en el PDF, pégalas de nuevo.' : '');
     document.getElementById('avisoEdicion').style.display = 'block';
     document.getElementById('btnGenerar').textContent = 'Guardar cambios y descargar PDF';
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -351,6 +353,7 @@ function editarDocumento(id) {
 
 function cancelarEdicion() {
     editandoId = null;
+    limpiarCapturas();
     document.getElementById('tipoDoc').disabled = false;
     document.getElementById('avisoEdicion').style.display = 'none';
     document.getElementById('btnGenerar').textContent = 'Guardar y descargar PDF';
@@ -366,3 +369,84 @@ function cancelarEdicion() {
     dibujarPersonal();
     mostrarNumeroSiguiente();
 }
+
+// Capturas de pantalla (solo para la Orden de trabajo): se pueden pegar desde el portapapeles o subir desde archivos.
+const MAX_CAPTURAS = 6;
+const LADO_MAX_CAPTURA = 1400;   // píxeles del lado mayor: se reducen para que el PDF no pese demasiado
+let capturasActuales = [];       // [{ data: 'data:image/jpeg;base64,...', w, h }]
+
+function ordenVisible() {
+    const seccion = document.getElementById('documento');
+    return seccion && seccion.style.display !== 'none' && tipoActual() === 'ORDEN';
+}
+
+// Reduce la imagen y la convierte a JPEG
+function comprimirImagen(archivo) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(archivo);
+        const img = new Image();
+        img.onload = () => {
+            const escala = Math.min(1, LADO_MAX_CAPTURA / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * escala));
+            const h = Math.max(1, Math.round(img.height * escala));
+            const lienzo = document.createElement('canvas');
+            lienzo.width = w;
+            lienzo.height = h;
+            const ctx = lienzo.getContext('2d');
+            ctx.fillStyle = '#fff';   // el JPEG no admite transparencia
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            URL.revokeObjectURL(url);
+            resolve({ data: lienzo.toDataURL('image/jpeg', 0.85), w, h });
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagen no válida')); };
+        img.src = url;
+    });
+}
+
+async function agregarCapturas(archivos) {
+    for (const archivo of archivos) {
+        if (capturasActuales.length >= MAX_CAPTURAS) {
+            toast(`Máximo ${MAX_CAPTURAS} capturas por documento`, 'alerta');
+            break;
+        }
+        try {
+            capturasActuales.push(await comprimirImagen(archivo));
+        } catch (e) {
+            toast('No se pudo leer una de las imágenes', 'error');
+        }
+    }
+    dibujarMiniaturas();
+}
+
+function agregarDesdeArchivos(input) {
+    agregarCapturas(Array.from(input.files || []));
+    input.value = '';
+}
+
+function dibujarMiniaturas() {
+    document.getElementById('miniaturas').innerHTML = capturasActuales
+        .map((c, i) => `<div class="miniatura"><img src="${c.data}" alt="Captura ${i + 1}"><button type="button" onclick="quitarCaptura(${i})">Quitar</button></div>`)
+        .join('');
+}
+
+function quitarCaptura(i) {
+    capturasActuales.splice(i, 1);
+    dibujarMiniaturas();
+}
+
+function limpiarCapturas() {
+    capturasActuales = [];
+    dibujarMiniaturas();
+}
+
+document.addEventListener('paste', e => {
+    if (!ordenVisible() || !e.clipboardData) return;
+    const imagenes = Array.from(e.clipboardData.items || [])
+        .filter(it => it.kind === 'file' && it.type.startsWith('image/'))
+        .map(it => it.getAsFile())
+        .filter(Boolean);
+    if (!imagenes.length) return;   
+    e.preventDefault();
+    agregarCapturas(imagenes);
+});
