@@ -1,0 +1,414 @@
+:root {
+    --color-primario: #14166db4;
+    --color-primario-hover: #1d20eea2;
+    --color-fondo: #f3f4f6;
+    --color-tarjeta: #ffffff;
+    --color-texto: #1f2937;
+    --color-borde: #d1d5db;
+    --color-peligro: #dc2626;
+    --radio-borde: 8px;
+    --sombra-suave: 0 2px 8px rgba(0, 0, 0, 0.08);
+
+    --ancho-menu: 220px; /* Ancho del menú lateral */
+}
+
+/* RESETEO Y CUERPO */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    background-image: url('fondo.png');
+    color: var(--color-texto);
+    padding: 20px;
+    line-height: 1.5;
+    margin-left: var(--ancho-menu);
+    transition: margin-left 0.3s ease;
+}
+
+/* Cuando el menú está cerrado, el contenido ocupa todo el ancho */
+body.menu-cerrado {
+    margin-left: 0;
+}
+
+/* MENÚ LATERAL IZQUIERDO DESPLEGABLE  */
+nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: var(--ancho-menu);
+    height: 100vh;
+    background-color: var(--color-tarjeta);
+    border-right: 1px solid var(--color-borde);
+    box-shadow: var(--sombra-suave);
+    padding: 60px 12px 20px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 1000;
+    transition: transform 0.3s ease;
+}
+
+body.menu-cerrado nav {
+    transform: translateX(-100%);
+}
+
+nav button {
+    width: 100%;
+    text-align: left;
+    background-color: transparent;
+    color: var(--color-texto);
+    border: 1px solid var(--color-borde);
+    padding: 10px 14px;
+    border-radius: var(--radio-borde);
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    transition: all 0.2s;
+}
+
+nav button:hover,
+nav button.activo {
+    background-color: var(--color-primario);
+    color: #ffffff;
+    border-color: var(--color-primario);
+}
+
+#btnToggleMenu {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    z-index: 1100;
+    background-color: var(--color-primario);
+    color: #ffffff;
+    border: none;
+    width: 42px;
+    height: 42px;
+    border-radius: var(--radio-borde);
+    font-size: 20px;
+    cursor: pointer;
+    box-shadow: var(--sombra-suave);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: left 0.3s ease, background-color 0.2s;
+}
+
+#btnToggleMenu:hover {
+    background-color: var(--color-primario-hover);
+}
+
+/* SECCIONES (TARJETAS)*/
+section {
+    max-width: 1000px;
+    margin: 0 auto;
+    background-color: var(--color-tarjeta);
+    padding: 24px;
+    border-radius: var(--radio-borde);
+    box-shadow: var(--sombra-suave);
+}
+
+h2 {
+    font-size: 22px;
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--color-fondo);
+}
+
+h3 {
+    font-size: 16px;
+    margin: 18px 0 10px 0;
+    color: #374151;
+}
+
+h4 {
+    font-size: 14px;
+    margin: 12px 0 8px 0;
+}
+
+/* INPUTS, SELECTS */
+input,
+select {
+    width: 100%;
+    max-width: 340px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radio-borde);
+    font-size: 14px;
+    font-family: inherit;
+    background-color: #ffffff;
+    color: var(--color-texto);
+}
+
+input:focus,
+select:focus {
+    outline: none;
+    border-color: var(--color-primario);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+label {
+    display: inline-block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    color: #4b5563;
+}
+
+/* BOTONES GENERALES */
+section button {
+    background-color: var(--color-primario);
+    color: #ffffff;
+    border: none;
+    padding: 9px 16px;
+    border-radius: var(--radio-borde);
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    transition: background-color 0.2s;
+}
+
+section button:hover {
+    background-color: var(--color-primario-hover);
+}
+
+td button {
+    padding: 5px 10px;
+    font-size: 12px;
+    margin-right: 4px;
+}
+
+td button.peligro {
+    background-color: var(--color-peligro);
+}
+
+td button.peligro:hover {
+    background-color: #b91c1c;
+}
+
+td button.mini {
+    padding: 2px 7px;
+    background-color: #e5e7eb;
+    color: #374151;
+}
+
+td button.mini:hover {
+    background-color: #d1d5db;
+}
+
+/* TABLAS */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0 18px 0;
+    font-size: 14px;
+}
+
+th,
+td {
+    padding: 10px 12px;
+    border: 1px solid var(--color-borde);
+    text-align: left;
+}
+
+th {
+    background-color: #f9fafb;
+    font-weight: 700;
+    color: #374151;
+}
+
+tr:hover td {
+    background-color: #f9fafb;
+}
+
+/* FILAS DE ÍTEMS EN DOCUMENTOS */
+.fila-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding: 6px;
+    background-color: #f9fafb;
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radio-borde);
+}
+
+.fila-item input {
+    margin-bottom: 0;
+    max-width: none;
+}
+
+.item-material,
+.item-herramienta {
+    flex: 2;
+    min-width: 160px;
+}
+
+.item-cantidad {
+    flex: 0.7;
+    min-width: 70px;
+}
+
+.item-unidad {
+    flex: 0.8;
+    min-width: 80px;
+}
+
+.fila-item button {
+    background-color: var(--color-peligro);
+    padding: 8px 12px;
+}
+
+.fila-item button:hover {
+    background-color: #b91c1c;
+}
+
+#bannerAlertas {
+    margin-bottom: 10px;
+}
+
+/* Buscador y filtros del inventario */
+.filtros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.filtros input,
+.filtros select {
+    flex: 1;
+    min-width: 180px;
+    margin-bottom: 0;
+}
+
+/* PÁGINA DE INICIO (portada + tarjetas) Y PIE */
+#inicio {
+    background: none;
+    box-shadow: none;
+    padding: 0;
+}
+
+.portada {
+    text-align: center;
+    padding: 56px 24px;
+    border-radius: var(--radio-borde);
+    color: #ffffff;
+    background: linear-gradient(135deg, var(--color-primario), #1e3a8a);
+    box-shadow: var(--sombra-suave);
+}
+
+.portada h1 {
+    font-size: 40px;
+    margin-bottom: 12px;
+}
+
+.portada p {
+    font-size: 17px;
+    opacity: 0.95;
+    margin-bottom: 26px;
+}
+
+section .btn-portada {
+    background-color: #ffffff;
+    color: var(--color-primario);
+    padding: 12px 28px;
+    font-size: 16px;
+}
+
+section .btn-portada:hover {
+    background-color: #e0e7ff;
+}
+
+.tarjetas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 16px;
+    margin-top: 24px;
+}
+
+.tarjeta-info {
+    background: var(--color-tarjeta);
+    border-radius: 16px;
+    padding: 24px 18px;
+    text-align: center;
+    box-shadow: var(--sombra-suave);
+}
+
+.tarjeta-info .icono {
+    font-size: 30px;
+    margin-bottom: 6px;
+}
+
+.tarjeta-info h3 {
+    margin: 0 0 8px 0;
+    color: #1e3a8a;
+}
+
+.tarjeta-info p {
+    font-size: 14px;
+    color: #6b7280;
+}
+
+footer {
+    max-width: 1000px;
+    margin: 28px auto 0 auto;
+    padding: 16px;
+    text-align: center;
+    font-size: 13px;
+    color: #ffffff;
+    background-color: #1e3a8a;
+    border-radius: var(--radio-borde);
+}
+
+/* PANTALLAS PEQUEÑAS */
+@media (max-width: 700px) {
+    body {
+        margin-left: 0;
+        padding: 60px 12px 12px 12px;
+    }
+
+    nav {
+        width: 200px;
+    }
+
+    section {
+        padding: 16px;
+    }
+
+    input,
+    select {
+        max-width: 100%;
+    }
+
+    .fila-item {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+/* Documentos / Horarios / Movimientos*/
+.nota { font-size: 13px; color: #6b7280; margin-bottom: 8px; }
+
+#listaPersonal {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 4px 12px;
+    margin-bottom: 12px;
+}
+.casilla-persona { display: flex; align-items: center; gap: 6px; font-weight: normal; font-size: 13px; }
+.casilla-persona input { width: auto; margin: 0; }
+
+
+#cantidad { width: auto; display: inline-block; }
+#unidadNueva { width: auto; display: inline-block; min-width: 140px; }
+
+#avisoEdicion {
+    background: #eff6ff; border: 1px solid #2563eb; color: #1e3a8a;
+    padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 14px;
+}
+#avisoEdicion button { margin-left: 8px; }

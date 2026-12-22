@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name = "viewport" content="width=device-width, initial-scale=1.0">
+    <title>Llika SI</title>
+    <link rel="stylesheet" href="estilos.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.css">
+</head>
+<body>
+
+    <button id="btnToggleMenu" onclick="alternarMenu()" title="Abrir / cerrar menú">☰</button>
+
+    <nav>
+        <button data-seccion="inicio" onclick="mostrar('inicio')">Inicio</button>
+        <button data-seccion="inventario" onclick="mostrar('inventario')">Inventario</button>
+        <button data-seccion="documento" onclick="mostrar('documento')">Documentos</button>
+        <button data-seccion="horarios" onclick="mostrar('horarios')">Asignaciones</button>
+        <button data-seccion="movimientos" onclick="mostrar('movimientos')">Movimientos</button>
+    </nav>
+
+    <div id="avisoModo" style="display:none; max-width:1000px; margin:0 auto 12px auto; background:#fff7ed; border:1px solid #ea580c; color:#9a3412; padding:8px 12px; border-radius:8px; font-size:13px;"></div>
+
+    <section id="inicio">
+        <div class="portada">
+            <h1>Llika SI</h1>
+            <p>Controla tu bodega, genera tus documentos<br>y organiza a tu personal desde un solo lugar.</p>
+            <button class="btn-portada" onclick="mostrar('inventario')">Ingresar al sistema</button>
+        </div>
+
+        <div class="tarjetas">
+            <div class="tarjeta-info">
+                <div class="icono">◻︎</div>
+                <h3>Inventario</h3>
+                <p>Registra productos y recibe una alerta cuando el stock esté bajo o se agote.</p>
+            </div>
+            <div class="tarjeta-info">
+                <div class="icono">✉︎</div>
+                <h3>Documentos</h3>
+                <p>Genera en PDF el Egreso de Bodega y la Orden de Trabajo.</p>
+            </div>
+            <div class="tarjeta-info">
+                <div class="icono">🗓</div>
+                <h3>Asignaciones</h3>
+                <p>Asigna tareas a tu personal: qué hacer, dónde, qué día y a qué hora.</p>
+            </div>
+            <div class="tarjeta-info">
+                <div class="icono">↩︎↪︎</div>
+                <h3>Movimientos</h3>
+                <p>Consulta el historial de ingresos y egresos de bodega.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Seccion 1 -->
+
+    <section id = "inventario">
+
+        <h2>Inventario</h2>
+        <div id="bannerAlertas"></div>
+
+        <div class="filtros">
+            <input id="buscarInv" type="search" placeholder="Buscar por nombre o código..." oninput="filtrarInventario()">
+            <select id="filtroCat" onchange="filtrarInventario()"></select>
+            <select id="filtroEstado" onchange="filtrarInventario()">
+                <option value="">Todos los estados</option>
+                <option value="conStock">Con stock</option>
+                <option value="agotado">Agotados (0)</option>
+                <option value="alerta">Con alerta</option>
+                <option value="sinminimo">Sin mínimo definido</option>
+            </select>
+        </div>
+        <p id="contadorInv" style="font-size:13px; color:#6b7280; margin-bottom:8px;"></p>
+        <div id="listaInventario"></div>
+
+        <h3>Agregar producto o ingresar más stock</h3>
+        <p style="font-size:13px; color:#6b7280; margin-bottom:8px;">Si el producto ya existe, se suma la cantidad. Si es nuevo, el sistema le asigna el siguiente código de su categoría.</p>
+        <input id="nuevoProducto" type="text" placeholder="Nombre del producto"><br>
+        <select id="categoriaNueva"></select><br>
+        <input type="number" id="cantidad" placeholder="Cantidad" min="0" step="any">
+        <select id="unidadNueva"></select><br>
+        <input type="number" id="stockMinimo" placeholder="Stock mínimo (opcional: avisa cuando llegue a este número)" min="0"><br>
+
+        <button onclick="agregarProducto()">Agregar</button>
+    </section>
+
+    <!-- SECCIÓN 2: DOCUMENTOS -->
+    <section id="documento" style="display:none">
+        <h2>Generar Documento</h2>
+        <div id="avisoEdicion" style="display:none">
+            <span id="textoEdicion"></span>
+            <button type="button" class="mini" onclick="cancelarEdicion()">Cancelar edición</button>
+        </div>
+        <p class="nota">Al generar, el documento se guarda completo en la base de datos con su número y se descarga el PDF.</p>
+
+        <label>Tipo de documento:</label>
+        <select id="tipoDoc" onchange="cambiarTipoDoc()">
+            <option value="egreso">Egresos de Bodega</option>
+            <option value="orden">Orden de Trabajo</option>
+        </select><br><br>
+
+        <label for="numOrden">N° de documento:</label><br>
+        <input id="numOrden" type="text" readonly><br>
+
+        <div id="camposOrden">
+            <label for="asignacionDoc">Asignación (opcional, copia dirección, piso, día y horas):</label><br>
+            <select id="asignacionDoc" onchange="elegirAsignacion()"></select><br>
+        </div>
+        <div id="camposEgreso">
+            <label for="ordenRelacionada">Orden de trabajo relacionada (opcional):</label><br>
+            <input id="ordenRelacionada" type="text" list="listaOrdenes" placeholder="Número de la orden, ej. OT001" onchange="elegirOrdenRelacionada()"><br>
+            <datalist id="listaOrdenes"></datalist>
+        </div>
+
+        <div id="campoFecha">
+            <label for="fecha">Fecha:</label><br>
+            <input id="fecha" type="date"><br>
+        </div>
+
+        <label for="horaInicio">Hora:</label><br>
+        <input id="horaInicio" type="time"><br>
+        <input id="direccion" type="text" placeholder="Dirección"><br>
+        <input id="piso" type="text" placeholder="Piso"><br>
+
+        <div id="camposOrden2">
+            <label for="fechaSolicitud">Fecha de solicitud:</label><br>
+            <input id="fechaSolicitud" type="date"><br>
+            <label for="fechaCulminacion">Fecha de culminación:</label><br>
+            <input id="fechaCulminacion" type="date"><br>
+
+            <label>Obra (Rehabilitación / Remodelación):</label>
+            <select id="tipoObra">
+                <option value="REHABILITACIÓN">REHABILITACIÓN</option>
+                <option value="REMODELACION">REMODELACION</option>
+            </select>
+            <select id="especialidad">
+                <option>ELECTRICO</option>
+                <option>SANITARIO</option>
+                <option>OBRA CIVIL</option>
+                <option>CARPINTERIA</option>
+                <option>VIDRERIA</option>
+                <option>PANELERIA</option>
+            </select><br>
+
+            <label>Tipo de mantenimiento:</label>
+            <select id="tipoMantenimiento">
+                <option>EMERGENCIA</option>
+                <option>CORRECTIVO</option>
+                <option>PREVENTIVO</option>
+                <option>PREDICTIVO</option>
+            </select><br>
+
+            <label>Estado:</label>
+            <select id="estadoOrden">
+                <option>CONCLUIDO</option>
+                <option>PENDIENTE</option>
+                <option>EN PROCESO</option>
+                <option>SUSPENDIDO</option>
+            </select><br>
+
+            <h3>Personal que realiza el trabajo</h3>
+            <div id="listaPersonal"></div>
+
+            <h3>Responsable de departamento</h3>
+            <input id="responsableNombre" type="text" placeholder="Nombre del responsable"><br>
+            <input id="responsableCargo" type="text" placeholder="Cargo del responsable"><br>
+        </div>
+
+        <div id="camposEgresoObra">
+            <label>Obra:</label>
+            <select id="tipoObraEgreso">
+                <option value="REHABILITACIÓN">REHABILITACIÓN</option>
+                <option value="REMODELACION">REMODELACION</option>
+            </select>
+            <select id="especialidadEgreso">
+                <option>ELECTRICO</option>
+                <option>SANITARIO</option>
+                <option>OBRA CIVIL</option>
+                <option>CARPINTERIA</option>
+                <option>HERRAJES VIDRERIA</option>
+                <option>PANELERIA</option>
+            </select><br>
+        </div>
+
+        <input id="recibidoPor" type="text" placeholder="Recibido por (Nombre)"><br>
+
+        <h3>Materiales / Herramientas</h3>
+        <div id="itemsContainer"></div>
+        <datalist id="listaProductos"></datalist>
+        <datalist id="listaUnidades"></datalist>
+        <button type="button" onclick="agregarFilaItem()">+ Agregar ítem</button><br><br>
+
+        <div id="opcionDescuento">
+            <label style="font-weight:normal;">
+                <input type="checkbox" id="descontarInventario" checked style="width:auto; margin:0 6px 0 0;">
+                Al generar el Egreso, descontar los materiales del inventario
+            </label><br><br>
+        </div>
+
+        <button type="button" id="btnGenerar" onclick="descargarPDF()">Guardar y descargar PDF</button>
+
+        <h3>Documentos generados</h3>
+        <div id="listaDocumentos"></div>
+    </section>
+
+    <!-- SECCIÓN 3: asignaciones -->
+    <section id="horarios" style="display:none">
+        <h2>Asignaciones</h2>
+
+        <h3>Asignar tarea</h3>
+        <select id="trabajadorId" onchange="cambiarTrabajadorAsig()"></select>
+        <button type="button" id="btnTelTrab" class="mini" style="display:none" onclick="cambiarTelefonoElegido()">Número de WhatsApp</button>
+        <button type="button" id="btnQuitarTrab" class="peligro" style="display:none" onclick="quitarTrabajadorElegido()">Quitar este trabajador</button><br>
+        <div id="bloqueTrabajadorNuevo" style="display:none">
+            <input id="nombreNuevoAsig" type="text" placeholder="Nombre del trabajador nuevo"><br>
+            <input id="telNuevoAsig" type="tel" placeholder="WhatsApp (opcional), ej. 0991234567"><br>
+            <label style="font-weight:normal;"><input type="checkbox" id="predNuevoAsig" style="width:auto; margin:0 6px 0 0;">Guardar como personal predeterminado</label><br><br>
+        </div>
+        <input id="tarea" type="text" placeholder="Tarea: qué tiene que hacer"><br>
+        <input id="direccionAsig" type="text" placeholder="Dirección"><br>
+        <input id="pisoAsig" type="text" placeholder="Piso"><br>
+        <label for="fechaAsig">Día:</label><br>
+        <input type="date" id="fechaAsig"><br>
+        <label for="horaInicioAsig">Hora:</label><br>
+        <input type="time" id="horaInicioAsig"><br>
+        <button onclick="agregarAsignacion()">Asignar</button>
+
+        <h3>Asignaciones</h3>
+        <div id="listaAsignaciones"></div>
+
+    </section>
+
+    <!-- SECCIÓN 5: movimientos -->
+    <section id="movimientos" style="display:none">
+        <h2>Movimientos</h2>
+        <div id="listaMovimientos"></div>
+    </section>
+
+    <footer>Llika SI &copy; 2026 · Todos los derechos reservados.</footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <script src="web.js"></script>
+    <script src="inventario.js"></script>
+    <script src="pdf.js"></script>
+    <script src="documento.js"></script>
+    <script src="horarios.js"></script>
+</body>
+</html>
