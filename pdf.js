@@ -63,7 +63,7 @@ function casilla(pdf, x, y, marcada) {
     }
 }
 
-// Devuelve cuántas líneas ocupó.
+// "ETIQUETA: valor" (etiqueta en negrita). Si el valor está vacío dibuja una línea para escribir a mano.
 function campo(pdf, etiqueta, valor, x, y, anchoMax, pt = 9) {
     fuente(pdf, 'bold', pt);
     escribir(pdf, etiqueta, x, y);
@@ -127,8 +127,7 @@ function dibujarEgreso(pdf, x, y, d, items, medida) {
     const mitad = wi * 0.55;
     campo(pdf, 'EGRESOS DE BODEGA N°', d.Numero, xi, cy + 2.5, mitad);
     campo(pdf, 'FECHA:', d.Fecha, xi + mitad, cy + 2.5, wi - mitad);
-    campo(pdf, 'HORA INICIO:', d.HoraInicio, xi, cy + 7.5, mitad);
-    campo(pdf, 'HORA CULMINACION:', d.HoraFin, xi + mitad, cy + 7.5, wi - mitad);
+    campo(pdf, 'HORA:', d.HoraInicio, xi, cy + 7.5, wi);
     campo(pdf, 'DIRECCION:', d.Direccion, xi, cy + 12.5, mitad);
     campo(pdf, 'PISO:', d.Piso, xi + mitad, cy + 12.5, wi - mitad);
     campo(pdf, 'ORDEN DE TRABAJO RELACIONADA:', d.OrdenRelacionada, xi, cy + 17.5 + medida.extraDir, wi);
@@ -217,16 +216,18 @@ function crearPDFEgreso(d, items) {
     return pdf;
 }
 
+// ------------------------------------------------------
 // 2) ORDEN DE TRABAJO
+// ------------------------------------------------------
 function crearPDFOrden(d, items) {
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
     const personal = Array.isArray(d.Personal) ? d.Personal : String(d.Personal || '').split(';').map(x => x.trim()).filter(Boolean);
 
     const W = ANCHO_UTIL;
-    const limite = A4_ALTO - MARGEN; 
+    const limite = A4_ALTO - MARGEN;   // hasta aquí se puede escribir (la orden ya no lleva encabezado ni pie)
     let y = MARGEN;
-    
+
     const asegurarEspacio = (alto, alRepetir) => {
         if (y + alto <= limite) return;
         pdf.addPage();
@@ -242,8 +243,7 @@ function crearPDFOrden(d, items) {
     // Datos de cabecera
     campo(pdf, 'N° ORDEN:', d.Numero, MARGEN, y + 2.5, W);
     y += 5.5;
-    campo(pdf, 'FECHA DE SOLICITUD:', d.FechaSolicitud, MARGEN, y + 2.5, W);
-    y += 5.5;
+    campo(pdf, 'FECHA DE SOLICITUD:', d.FechaSolicitud, MARGEN, y + 2.5, W * 0.5);
     campo(pdf, 'FECHA DE CULMINACION:', d.FechaCulminacion, MARGEN + W * 0.5, y + 2.5, W * 0.5);
     y += 5.5;
     campo(pdf, 'HORA:', d.HoraInicio, MARGEN, y + 2.5, W);
@@ -317,6 +317,7 @@ function crearPDFOrden(d, items) {
         y += 4;
     }
 
+    // Personal asignado + firmas (siempre juntos en la misma hoja). Una fila por persona elegida.
     const filasPersonal = Math.max(personal.length, 1);
     const altoFirmas = 28;
     const cp = [W * 0.42, W * 0.16, W * 0.18, W * 0.24];
@@ -340,7 +341,6 @@ function crearPDFOrden(d, items) {
         // Si la lista es larga, la firma se pasa a la hoja siguiente junto con el resto de filas
         if (y + 5.5 + (i === filasPersonal - 1 ? altoFirmas : 0) > limite) {
             pdf.addPage();
-            dibujarPie();
             y = MARGEN;
             encabezadoPersonal();
         }

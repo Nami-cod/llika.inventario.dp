@@ -101,8 +101,7 @@ async function cargarAsignaciones() {
                     <th>Dirección</th>
                     <th>Piso</th>
                     <th>Fecha</th>
-                    <th>Inicio</th>
-                    <th>Fin</th>
+                    <th>Hora</th>
                     <th></th>
                     <th></th>
                 </tr>
@@ -154,8 +153,8 @@ async function agregarAsignacion() {
     const nombreNuevo = document.getElementById('nombreNuevoAsig').value.trim();
 
     if (!trabajadorId || (nuevo && !nombreNuevo)) return toast('Selecciona un trabajador (o escribe el nombre del nuevo)', 'error');
-    if (!tarea || !fecha || !inicio) return toast('Completa la tarea, el día y las horas', 'error');
-    
+    if (!tarea || !fecha || !inicio) return toast('Completa la tarea, el día y la hora', 'error');
+
     guardandoAsignacion = true;
     try {
         // Trabajador nuevo: se crea primero (queda disponible en el desplegable para la próxima vez)
@@ -201,9 +200,8 @@ async function agregarAsignacion() {
     }
 }
 
-// WHATSAPP (enlace wa.me: abre WhatsApp con el mensaje ya escrito
-// No usa ninguna API ni clave, así que si WhatsApp no está disponible el sistema sigue igual.
-const CODIGO_PAIS = '593';   
+// enlace wa.me -  si WhatsApp no está disponible el sistema sigue igual.
+const CODIGO_PAIS = '593';
 
 // Devuelve el número solo con dígitos y con código de país (593...), o '' si no es válido
 function telefonoValido(texto) {
@@ -242,7 +240,7 @@ function cambiarTelefonoElegido() {
 }
 
 function textoWhatsApp(a) {
-    const horas = a.HoraInicio && a.HoraFin ? `${a.HoraInicio} a ${a.HoraFin}` : (a.HoraInicio || '');
+    const horas = a.HoraInicio || '';
     return [
         `Hola ${nombreTrabajador(a.TrabajadorID)}, se te asignó este trabajo:`,
         `• Tarea: ${a.Tarea}`,

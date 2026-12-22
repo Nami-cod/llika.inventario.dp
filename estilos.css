@@ -21,7 +21,7 @@
 
 body {
     font-family: "Segoe UI", Arial, sans-serif;
-    background-image: url('fondo.png');
+    background-color: var(--color-fondo);
     color: var(--color-texto);
     padding: 20px;
     line-height: 1.5;

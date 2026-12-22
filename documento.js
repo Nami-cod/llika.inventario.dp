@@ -28,7 +28,6 @@ function cambiarTipoDoc() {
     document.getElementById('campoFecha').style.display = esOrden ? 'none' : 'block';   // la Orden solo usa fecha de solicitud y de culminación
     mostrarNumeroSiguiente();
 }
-   
 
 // Muestra el número que se asignará (el definitivo lo da el sistema al generar el documento)
 function mostrarNumeroSiguiente() {
@@ -62,12 +61,12 @@ async function cargarDatosDocumento() {
     dibujarDocumentos();
 }
 
-
+// Casillas del personal: ninguna viene marcada, se eligen las personas que hacen el trabajo
 function dibujarPersonal() {
     const marcados = new Set(obtenerPersonalMarcado());
     const div = document.getElementById('listaPersonal');
     div.innerHTML = trabajadoresCache.length ? trabajadoresCache.map(t => {
-        const marcada =  marcados.has(String(t.ID));
+        const marcada = marcados.has(String(t.ID));
         return `<label class="casilla-persona"><input type="checkbox" value="${esc(t.ID)}" ${marcada ? 'checked' : ''}> ${esc(t.Nombre)}</label>`;
     }).join('') : '<p>No hay trabajadores. Agrégalos en la sección Horarios.</p>';
 }
@@ -166,7 +165,7 @@ function leerFormulario() {
     const esOrden = tipo === 'ORDEN';
     return {
         Tipo: tipo,
-        Fecha: v('fecha'), HoraInicio: v('horaInicio'), HoraFin: v('horaFin'),
+        Fecha: esOrden ? v('fechaSolicitud') : v('fecha'), HoraInicio: v('horaInicio'), HoraFin: '',
         Direccion: v('direccion'), Piso: v('piso'),
         TipoObra: esOrden ? v('tipoObra') : v('tipoObraEgreso'),
         Especialidad: esOrden ? v('especialidad') : v('especialidadEgreso'),
@@ -183,8 +182,7 @@ function leerFormulario() {
     };
 }
 
-// guardar en la base de datos y luego descargar el PDF
-
+// GENERAR: guardar en la base de datos y luego descargar el PDF
 let generandoPDF = false;
 
 function nombreArchivo(d) {
@@ -251,7 +249,7 @@ async function descargarPDF() {
     }
 }
 
-//se pueden volver a descargar desde la base de datos
+
 function dibujarDocumentos() {
     const div = document.getElementById('listaDocumentos');
     if (!documentosCache.length) {
@@ -287,9 +285,11 @@ function redescargarDocumento(id) {
     crearPDF({ ...d, Personal: String(d.Personal || '').split(';').map(x => x.trim()).filter(Boolean) }, items).save(nombreArchivo(d));
 }
 
+// ======================================================
 // EDITAR UN DOCUMENTO YA GENERADO
 // Carga sus datos guardados en el formulario. Al guardar se actualiza el MISMO documento (mismo número)
 // y, si es un Egreso, el inventario solo se ajusta por la diferencia.
+// ======================================================
 function ponerTexto(id, valor) {
     document.getElementById(id).value = (valor === undefined || valor === null) ? '' : valor;
 }
@@ -356,7 +356,7 @@ function cancelarEdicion() {
     document.getElementById('btnGenerar').textContent = 'Guardar y descargar PDF';
     document.getElementById('itemsContainer').innerHTML = '';
     for (let i = 0; i < 8; i++) agregarFilaItem();
-    ['fecha', 'horaInicio', 'horaFin', 'direccion', 'piso', 'recibidoPor', 'fechaSolicitud', 'fechaCulminacion'].forEach(id => ponerTexto(id, ''));
+    ['fecha', 'horaInicio', 'direccion', 'piso', 'recibidoPor', 'fechaSolicitud', 'fechaCulminacion'].forEach(id => ponerTexto(id, ''));
     ponerTexto('responsableNombre', RESPONSABLE_NOMBRE);
     ponerTexto('responsableCargo', RESPONSABLE_CARGO);
     document.getElementById('asignacionDoc').value = '';
