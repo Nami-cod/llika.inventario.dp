@@ -8,24 +8,13 @@ function nombreCategoria(prefijo) {
     return c ? c.Nombre : (prefijo || '');
 }
 
-// Llena los desplegables de categoría (filtro y formulario de agregar)
+// Llena el desplegable de categorías del filtro
 function llenarCategorias() {
     const opciones = categoriasCache.map(c => `<option value="${esc(c.Prefijo)}">${esc(c.Nombre)} (${esc(c.Prefijo)})</option>`).join('');
-
     const filtro = document.getElementById('filtroCat');
     const valorFiltro = filtro.value;
     filtro.innerHTML = '<option value="">Todas las categorías</option>' + opciones;
     filtro.value = valorFiltro;
-
-    const nueva = document.getElementById('categoriaNueva');
-    const valorNueva = nueva.value;
-    nueva.innerHTML = '<option value="">-- Categoría del producto --</option>' + opciones;
-    nueva.value = valorNueva;
-
-    const unidad = document.getElementById('unidadNueva');
-    const valorUnidad = unidad.value || 'Unidad';
-    unidad.innerHTML = unidadesCache.map(u => `<option value="${esc(u.Unidad)}">${esc(u.Unidad)}</option>`).join('');
-    unidad.value = valorUnidad;
 }
 
 async function cargarInventario() {
@@ -87,12 +76,13 @@ function filtrarInventario() {
     dibujarTabla();
 }
 
-function dibujarTabla() {
+// Productos que pasan el buscador y los filtros de arriba (los usan la tabla y el reporte PDF)
+function productosFiltrados() {
     const texto = document.getElementById('buscarInv').value.trim().toLowerCase();
     const cat = document.getElementById('filtroCat').value;
     const estado = document.getElementById('filtroEstado').value;
 
-    const lista = productosCache.filter(p => {
+    return productosCache.filter(p => {
         if (texto && !(String(p.Producto).toLowerCase().includes(texto) || String(p.Codigo).toLowerCase().includes(texto))) return false;
         if (cat && String(p.Categoria) !== cat) return false;
         if (estado === 'alerta' && !enAlerta(p)) return false;
@@ -101,6 +91,35 @@ function dibujarTabla() {
         if (estado === 'sinminimo' && tieneMinimo(p)) return false;
         return true;
     });
+}
+
+// Reporte PDF: lo que hay en stock y lo que no, respetando el buscador y los filtros
+function descargarReporteStock() {
+    if (!window.jspdf) {
+        return toast('No cargó la librería del PDF. Revisa tu conexión a internet y recarga la página.', 'error');
+    }
+    const lista = productosFiltrados();
+    if (!lista.length) return toast('No hay productos para el reporte con ese buscador o filtro', 'alerta');
+
+    const filtros = [];
+    const texto = document.getElementById('buscarInv').value.trim();
+    const cat = document.getElementById('filtroCat').value;
+    const selEstado = document.getElementById('filtroEstado');
+    if (texto) filtros.push(`Búsqueda: "${texto}"`);
+    if (cat) filtros.push(`Categoría: ${nombreCategoria(cat)}`);
+    if (selEstado.value) filtros.push(`Estado: ${selEstado.options[selEstado.selectedIndex].text}`);
+
+    const ahora = new Date();
+    const dos = n => String(n).padStart(2, '0');
+    const fecha = `${ahora.getFullYear()}-${dos(ahora.getMonth() + 1)}-${dos(ahora.getDate())}`;
+    const hora = `${dos(ahora.getHours())}:${dos(ahora.getMinutes())}`;
+
+    crearPDFStock(lista, { fecha, hora, filtros: filtros.join('  |  ') || 'Todos los productos', categoria: nombreCategoria }).save(`reporte_stock_${fecha}.pdf`);
+    toast('Reporte de stock descargado', 'ok');
+}
+
+function dibujarTabla() {
+    const lista = productosFiltrados();
 
     document.getElementById('contadorInv').textContent = `Mostrando ${lista.length} de ${productosCache.length} productos`;
 
@@ -144,8 +163,7 @@ function dibujarTabla() {
                             <td>${tieneMinimo(p) ? esc(p.StockMinimo) : '<span style="color:#9ca3af;">—</span>'}
                                 <button class="mini" title="Definir stock mínimo" onclick="editarMinimo('${c}')">✎</button></td>
                             <td>
-                                <button onclick="ingresar('${c}')">+ Ingresar</button>
-                                <button onclick="descontar('${c}')">− Descontar</button>
+                                <button title="Corregir la cantidad con un motivo (conteo físico, pérdida, error)" onclick="ajustar('${c}')">Ajustar</button>
                                 <button onclick="editarProducto('${c}')">Editar</button>
                                 <button class="peligro" onclick="quitar('${c}')">Quitar</button>
                             </td>
@@ -157,86 +175,29 @@ function dibujarTabla() {
     `;
 }
 
-async function agregarProducto() {
-    const producto = document.getElementById('nuevoProducto').value.trim();
-    const categoria = document.getElementById('categoriaNueva').value;
-    const unidad = document.getElementById('unidadNueva').value || 'Unidad';
-    const cantidad = Number(document.getElementById('cantidad').value);
-    const minimoTexto = document.getElementById('stockMinimo').value;
-    const minimo = minimoTexto === '' ? '' : Number(minimoTexto);
+// Ajuste de stock: pide la cantidad REAL contada y el motivo (obligatorio). Queda en Movimientos como AJUSTE.
+// Para subir stock por una compra o entrega se usa un Ingreso, no un ajuste.
+async function ajustar(codigo) {
+    const prod = productosCache.find(p => String(p.Codigo) === String(codigo));
+    if (!prod) return;
 
-    if (!producto || !categoria || isNaN(cantidad) || cantidad <= 0) {
-        return toast('Escribe el nombre, elige la categoría y una cantidad mayor a 0', 'error');
+    const real = prompt(`Ajustar el stock de "${prod.Producto}".\nEn el sistema hay ${prod.Cantidad} ${unidadDe(prod)}.\n¿Cuántos hay REALMENTE?`, prod.Cantidad);
+    if (real === null) return;
+    const cantidad = real.trim();
+    if (cantidad === '' || isNaN(Number(cantidad)) || Number(cantidad) < 0) {
+        return toast('Escribe un número mayor o igual a 0', 'error');
     }
-    if (minimo !== '' && (isNaN(minimo) || minimo < 0)) {
-        return toast('El stock mínimo no puede ser negativo', 'error');
-    }
+    const motivo = prompt('Motivo del ajuste (obligatorio). Por ejemplo: conteo físico, material dañado, error de registro:');
+    if (motivo === null) return;
+    if (!motivo.trim()) return toast('El motivo es obligatorio para ajustar el stock', 'error');
 
-    const res = await apiPost({
-        accion: 'agregar',
-        hoja: 'Inventario',
-        valores: [producto, categoria, unidad, cantidad, minimo]
-    });
-
+    const res = await apiPost({ accion: 'ajustar', hoja: 'Inventario', id: codigo, cantidad: Number(cantidad), motivo: motivo.trim() });
     if (res && res.ok) {
-        document.getElementById('nuevoProducto').value = '';
-        document.getElementById('categoriaNueva').value = '';
-        document.getElementById('cantidad').value = '';
-        document.getElementById('stockMinimo').value = '';
-        toast(res.sumado
-            ? `El producto ya existía (${res.id}): se sumó la cantidad`
-            : `Producto agregado con el código ${res.id}` + (res.fila ? ` (guardado en la fila ${res.fila} de la hoja)` : ''), 'ok');
+        toast(`Stock ajustado: ${res.anterior} → ${res.nueva}. Quedó registrado en Movimientos`, 'ok');
         cargarInventario();
     } else {
-        toast((res && res.error) || 'Error al agregar producto', 'error');
+        toast((res && res.error) || 'No se pudo ajustar el stock', 'error');
     }
-}
-
-// Pide una cantidad al usuario (por defecto 1). Devuelve null si cancela o escribe algo inválido.
-function pedirCantidad(texto) {
-    const respuesta = prompt(texto, '1');
-    if (respuesta === null) return null;
-    const n = Number(respuesta);
-    if (isNaN(n) || n <= 0) {
-        toast('Escribe una cantidad mayor a 0', 'error');
-        return null;
-    }
-    return n;
-}
-
-async function ingresar(codigo) {
-    const prod = productosCache.find(p => String(p.Codigo) === String(codigo));
-    const cantidad = pedirCantidad(`¿Cuánto ingresa a bodega? (en ${prod ? unidadDe(prod) : 'unidades'})`);
-    if (cantidad === null) return;
-
-    const res = await apiPost({ accion: 'ingresar', hoja: 'Inventario', id: codigo, cantidad });
-    if (!res || !res.ok) {
-        return toast((res && res.error) || 'No se pudo ingresar', 'error');
-    }
-    toast(`Ingreso registrado. Stock actual: ${res.nueva}`, 'ok');
-    cargarInventario();
-}
-
-async function descontar(codigo) {
-    const prod = productosCache.find(p => String(p.Codigo) === String(codigo));
-    const cantidad = pedirCantidad(`¿Cuánto sale de bodega? (en ${prod ? unidadDe(prod) : 'unidades'})`);
-    if (cantidad === null) return;
-
-    const res = await apiPost({ accion: 'descontar', hoja: 'Inventario', id: codigo, cantidad });
-
-    if (!res || !res.ok) {
-        return toast((res && res.error) || 'No se pudo descontar', 'error');
-    }
-
-    if (res.nueva <= 0) {
-        toast(`¡SIN STOCK! "${res.producto}" llegó a 0`, 'error');
-    } else if (res.minimo !== null && res.minimo !== undefined && res.nueva <= res.minimo) {
-        toast(`¡Stock bajo! "${res.producto}" quedan ${res.nueva} (mínimo ${res.minimo})`, 'alerta');
-    } else {
-        toast(`Stock actualizado: ${res.nueva}`, 'ok');
-    }
-
-    cargarInventario();
 }
 
 async function editarMinimo(codigo) {
@@ -288,13 +249,11 @@ async function quitar(codigo) {
         toast('Producto eliminado', 'ok');
         cargarInventario();
     } else {
-        toast('No se pudo eliminar', 'error');
+        toast((res && res.error) || 'No se pudo eliminar', 'error');
     }
 }
 
-// ==========================================
-// MOVIMIENTOS (ingresos y egresos). Las demás acciones quedan en la hoja Historial de Google Sheets
-// ==========================================
+// MOVIMIENTOS (ingresos, egresos y ajustes de stock)
 async function cargarMovimientos() {
     const datos = await apiGet('Movimientos');
     const div = document.getElementById('listaMovimientos');
@@ -304,10 +263,12 @@ async function cargarMovimientos() {
         return;
     }
 
-    // Los más recientes primero
-    const ordenados = [...datos].reverse();
+    // Los más recientes primero (se dibujan solo los últimos 300 para que la página no se ponga lenta)
+    const MAX_MOV = 300;
+    const ordenados = [...datos].reverse().slice(0, MAX_MOV);
+    const aviso = datos.length > MAX_MOV ? `<p style="font-size:13px; color:#6b7280;">Mostrando los ${MAX_MOV} movimientos más recientes de ${datos.length}. Todos están en la hoja Movimientos del Excel.</p>` : '';
 
-    div.innerHTML = `
+    div.innerHTML = aviso + `
         <table>
             <thead>
                 <tr>
@@ -327,10 +288,10 @@ async function cargarMovimientos() {
                     <tr>
                         <td>${esc(m.ID)}</td>
                         <td>${esc(m.Fecha)}</td>
-                        <td><b style="color:${m.Tipo === 'INGRESO' ? '#27ae60' : '#c0392b'};">${esc(m.Tipo)}</b></td>
+                        <td><b style="color:${{ INGRESO: '#27ae60', AJUSTE: '#d97706' }[m.Tipo] || '#c0392b'};">${esc(m.Tipo)}</b></td>
                         <td>${esc(m.Codigo)}</td>
                         <td>${esc(m.Producto)}</td>
-                        <td>${esc(m.Cantidad)}</td>
+                        <td>${m.Tipo === 'AJUSTE' && Number(m.Cantidad) > 0 ? '+' : ''}${esc(m.Cantidad)}</td>
                         <td>${esc(m.Documento)}</td>
                         <td>${esc(m.Destino_Orden)}</td>
                         <td>${esc(m.Responsable)}</td>

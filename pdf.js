@@ -1,6 +1,3 @@
-// DIBUJO DEL PDF (vectorial: el texto queda nítido a cualquier zoom)
-// Medidas en milímetros sobre hoja A4 (210 x 297).
-// jsPDF dibuja con: pdf.text(), pdf.rect(), pdf.line(), pdf.addImage()
 const A4_ANCHO = 210;
 const A4_ALTO = 297;
 const MARGEN = 8;
@@ -375,12 +372,21 @@ function crearPDFOrden(d, items, capturas = []) {
     escribir(pdf, SUPERVISOR_NOMBRE, MARGEN + W * 0.75, y, 'center');
     escribir(pdf, SUPERVISOR_CARGO, MARGEN + W * 0.75, y + 4.5, 'center');
 
-    dibujarAnexos(pdf, capturas, d.Numero);
+    dibujarAnexos(pdf, capturas, `Orden N° ${d.Numero || ''}`);
+    return pdf;
+}
+
+// Orden de trabajo + su Egreso de bodega + capturas, todo en un mismo PDF
+function crearPDFOrdenConEgreso(dOrden, dEgreso, items, capturas = []) {
+    const pdf = crearPDFOrden(dOrden, items, []);   // hojas de la Orden (sin anexos todavía)
+    pdf.addPage();
+    dibujarEgreso(pdf, MARGEN, MARGEN, dEgreso, items, medirEgreso(pdf, items, dEgreso));
+    dibujarAnexos(pdf, capturas, `Orden N° ${dOrden.Numero || ''} / Egreso N° ${dEgreso.Numero || ''}`);
     return pdf;
 }
 
 // Hojas finales con las capturas pegadas: 2 por hoja, ajustadas sin deformarse
-function dibujarAnexos(pdf, capturas, numero) {
+function dibujarAnexos(pdf, capturas, etiqueta) {
     if (!capturas || !capturas.length) return;
     const POR_HOJA = 2;
     const encabezado = 14;
@@ -390,7 +396,7 @@ function dibujarAnexos(pdf, capturas, numero) {
         if (i % POR_HOJA === 0) {
             pdf.addPage();
             fuente(pdf, 'bold', 12);
-            escribir(pdf, `ANEXOS - CAPTURAS  (Orden N° ${numero || ''})`, MARGEN + ANCHO_UTIL / 2, MARGEN + 4, 'center');
+            escribir(pdf, `ANEXOS - CAPTURAS  (${etiqueta || ''})`, MARGEN + ANCHO_UTIL / 2, MARGEN + 4, 'center');
         }
         const escala = Math.min(ANCHO_UTIL / c.w, altoCaja / c.h);
         const w = c.w * escala, h = c.h * escala;
@@ -401,4 +407,165 @@ function dibujarAnexos(pdf, capturas, numero) {
         pdf.setLineWidth(0.2);
         pdf.rect(x, yCaja, w, h);
     });
+}
+
+// INGRESO DE BODEGA (respaldo de lo que entra al inventario)
+function crearPDFIngreso(d, items, capturas = []) {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+    const w = ANCHO_UTIL;
+    const pad = EGRESO_PAD;
+    const xi = MARGEN + pad;
+    const wi = w - 2 * pad;
+    let cy = MARGEN + pad;
+
+    fuente(pdf, 'bold', 11);
+    escribir(pdf, 'INGRESOS DE BODEGA', MARGEN + w / 2, cy + 3.5, 'center');
+    cy += 9;
+
+    // Datos de cabecera
+    const mitad = wi * 0.55;
+    campo(pdf, 'INGRESOS DE BODEGA N°', d.Numero, xi, cy + 2.5, mitad);
+    campo(pdf, 'FECHA:', d.Fecha, xi + mitad, cy + 2.5, wi - mitad);
+    cy += 5;
+    cy += 4;
+
+    // Tabla de ítems: solo tantas filas como ítems llenados
+    const colMat = wi - 12 - 20 - 22 - 20;
+    const cols = [12, 20, colMat, 22, 20];
+    const titulos = ['ITEM', 'CODIGO', 'MATERIAL', 'CANTIDAD', 'UNIDAD'];
+    let cx = xi;
+    fuente(pdf, 'bold', 8);
+    cols.forEach((cw, i) => {
+        caja(pdf, cx, cy, cw, 5.5, '#eeeeee');
+        escribir(pdf, titulos[i], cx + cw / 2, cy + 2.75, 'center');
+        cx += cw;
+    });
+    cy += 5.5;
+
+    fuente(pdf, 'normal', 8);
+    if (!items.length) {
+        cx = xi;
+        cols.forEach(cw => { caja(pdf, cx, cy, cw, 5.2); cx += cw; });
+        cy += 5.2;
+    }
+    items.forEach((it, i) => {
+        const lineas = lineasDe(pdf, it.Material, colMat - 3);
+        const h = Math.max(5.2, lineas.length * LINEA + 1.8);
+        cx = xi;
+        cols.forEach(cw => { caja(pdf, cx, cy, cw, h); cx += cw; });
+        textoEnCelda(pdf, [String(i + 1)], xi, cy, cols[0], h, 'center');
+        textoEnCelda(pdf, [limpiar(it.Codigo)], xi + cols[0], cy, cols[1], h, 'center');
+        textoEnCelda(pdf, lineas, xi + cols[0] + cols[1], cy, cols[2], h);
+        textoEnCelda(pdf, [limpiar(it.Cantidad)], xi + cols[0] + cols[1] + cols[2], cy, cols[3], h, 'center');
+        textoEnCelda(pdf, [limpiar(it.Unidad)], xi + cols[0] + cols[1] + cols[2] + cols[3], cy, cols[4], h, 'center');
+        cy += h;
+    });
+    cy += 8;
+
+    // Firmas
+    fuente(pdf, 'bold', 8);
+    escribir(pdf, 'RECIBIDO POR', xi + wi * 0.5, cy + 1, 'center');
+    fuente(pdf, 'normal', 8);
+    const firma = (texto, xc) => {
+        if (limpiar(texto)) {
+            escribir(pdf, texto, xc, cy + 8, 'center');
+        } else {
+            pdf.setDrawColor(0);
+            pdf.setLineWidth(0.2);
+            pdf.line(xc - wi * 0.2, cy + 9, xc + wi * 0.2, cy + 9);
+        }
+    };
+    firma(d.RecibidoPor, xi + wi * 0.5);
+    fuente(pdf, 'bold', 8);
+    escribir(pdf, 'NOMBRE:', xi + wi * 0.5, cy + 13, 'center');
+    cy += 13 + pad + 2;
+
+    caja(pdf, MARGEN, MARGEN, w, cy - MARGEN);   // marco del documento
+    dibujarAnexos(pdf, capturas, `Ingreso N° ${d.Numero || ''}`);
+    return pdf;
+}
+
+// 3) REPORTE DE STOCK (lo que hay y lo que no hay)
+function crearPDFStock(lista, info) {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+    const W = ANCHO_UTIL;
+    const limite = A4_ALTO - MARGEN - 6;   // se deja lugar para el número de página
+    const cc = [W * 0.09, W * 0.38, W * 0.17, W * 0.09, W * 0.09, W * 0.07, W * 0.11];
+    const ct = ['CODIGO', 'PRODUCTO', 'CATEGORIA', 'CANT.', 'UNIDAD', 'MIN.', 'ESTADO'];
+    let y = MARGEN;
+
+    const conStock = lista.filter(p => Number(p.Cantidad) > 0);
+    const sinStock = lista.filter(p => !(Number(p.Cantidad) > 0));
+    const bajos = conStock.filter(enAlerta).length;
+
+    // Título y datos del reporte
+    fuente(pdf, 'bold', 13);
+    escribir(pdf, 'REPORTE DE STOCK DE BODEGA', MARGEN + W / 2, y + 3, 'center');
+    y += 9;
+    fuente(pdf, 'normal', 9);
+    campo(pdf, 'FECHA:', `${info.fecha}  ${info.hora}`, MARGEN, y + 2.5, W);
+    y += 5;
+    const lineasFiltro = campo(pdf, 'FILTRO:', info.filtros, MARGEN, y + 2.5, W);
+    y += Math.max(5, lineasFiltro * 4.2 + 1) + 1;
+    campo(pdf, 'TOTAL:', `${lista.length} producto(s)  |  Con stock: ${conStock.length}  |  Sin stock: ${sinStock.length}  |  Stock bajo: ${bajos}`, MARGEN, y + 2.5, W);
+    y += 8;
+
+    const encabezadoTabla = () => {
+        let x = MARGEN;
+        fuente(pdf, 'bold', 8);
+        cc.forEach((c, i) => {
+            caja(pdf, x, y, c, 5.5, '#eaeaea');
+            escribir(pdf, ct[i], x + c / 2, y + 2.75, 'center');
+            x += c;
+        });
+        y += 5.5;
+    };
+
+    const seccion = (titulo, productos) => {
+        if (!productos.length) return;
+        if (y + 8 + 5.5 + 7 > limite) { pdf.addPage(); y = MARGEN; }
+        fuente(pdf, 'bold', 10);
+        escribir(pdf, `${titulo} (${productos.length})`, MARGEN, y + 3);
+        y += 7;
+        encabezadoTabla();
+        productos.forEach(p => {
+            const nombre = lineasDe(pdf, p.Producto, cc[1] - 3);
+            const cat = lineasDe(pdf, info.categoria(p.Categoria), cc[2] - 3);
+            const lineas = Math.max(nombre.length, cat.length);
+            const alto = Math.max(5.5, lineas * LINEA + 2);
+            if (y + alto > limite) {
+                pdf.addPage();
+                y = MARGEN;
+                encabezadoTabla();
+            }
+            const estado = !(Number(p.Cantidad) > 0) ? 'SIN STOCK' : (enAlerta(p) ? 'STOCK BAJO' : 'NORMAL');
+            const celdas = [
+                [[limpiar(p.Codigo)], 'center'], [nombre, 'left'], [cat, 'left'], [[limpiar(p.Cantidad)], 'center'],
+                [[limpiar(unidadDe(p))], 'center'], [[tieneMinimo(p) ? limpiar(p.StockMinimo) : '-'], 'center'], [[estado], 'center']
+            ];
+            let x = MARGEN;
+            fuente(pdf, estado === 'NORMAL' ? 'normal' : 'bold', 8);
+            celdas.forEach(([lin, al], i) => {
+                caja(pdf, x, y, cc[i], alto);
+                textoEnCelda(pdf, lin, x, y, cc[i], alto, al);
+                x += cc[i];
+            });
+            y += alto;
+        });
+        y += 6;
+    };
+
+    seccion('PRODUCTOS CON STOCK', conStock);
+    seccion('PRODUCTOS SIN STOCK (AGOTADOS)', sinStock);
+
+    // Número de página
+    const paginas = pdf.getNumberOfPages();
+    for (let i = 1; i <= paginas; i++) {
+        pdf.setPage(i);
+        fuente(pdf, 'normal', 8);
+        escribir(pdf, `Página ${i} de ${paginas}`, MARGEN + W / 2, A4_ALTO - MARGEN, 'center');
+    }
+    return pdf;
 }

@@ -70,18 +70,14 @@
                 <option value="sinminimo">Sin mínimo definido</option>
             </select>
         </div>
+
+        <button type="button" onclick="descargarReporteStock()">📄 Descargar reporte de stock (PDF)</button>
         <p id="contadorInv" style="font-size:13px; color:#6b7280; margin-bottom:8px;"></p>
         <div id="listaInventario"></div>
 
-        <h3>Agregar producto o ingresar más stock</h3>
-        <p style="font-size:13px; color:#6b7280; margin-bottom:8px;">Si el producto ya existe, se suma la cantidad. Si es nuevo, el sistema le asigna el siguiente código de su categoría.</p>
-        <input id="nuevoProducto" type="text" placeholder="Nombre del producto"><br>
-        <select id="categoriaNueva"></select><br>
-        <input type="number" id="cantidad" placeholder="Cantidad" min="0" step="any">
-        <select id="unidadNueva"></select><br>
-        <input type="number" id="stockMinimo" placeholder="Stock mínimo (opcional: avisa cuando llegue a este número)" min="0"><br>
-
-        <button onclick="agregarProducto()">Agregar</button>
+        <h3>¿Entró material nuevo a bodega?</h3>
+        <p style="font-size:13px; color:#6b7280; margin-bottom:8px;">El stock solo sube con un documento de <b>Ingreso</b>: ahí se registran el proveedor, la factura y las capturas como respaldo. Los productos nuevos se crean en ese mismo documento. Si el conteo físico no coincide, usa <b>Ajustar</b> en la tabla (pide el motivo).</p>
+        <button type="button" onclick="irAIngreso()">Registrar un Ingreso de bodega</button>
     </section>
 
     <!-- SECCIÓN 2: DOCUMENTOS -->
@@ -95,8 +91,10 @@
 
         <label>Tipo de documento:</label>
         <select id="tipoDoc" onchange="cambiarTipoDoc()">
-            <option value="egreso">Egresos de Bodega</option>
-            <option value="orden">Orden de Trabajo</option>
+            <option value="orden">Orden de Trabajo (con su Egreso)</option>
+            <option value="ingreso">Ingreso de Bodega (entra material)</option>
+            <option value="egreso">Egreso de Bodega sin orden</option>
+            
         </select><br><br>
 
         <label for="numOrden">N° de documento:</label><br>
@@ -111,16 +109,20 @@
             <input id="ordenRelacionada" type="text" list="listaOrdenes" placeholder="Número de la orden, ej. OT001" onchange="elegirOrdenRelacionada()"><br>
             <datalist id="listaOrdenes"></datalist>
         </div>
-
+    
         <div id="campoFecha">
             <label for="fecha">Fecha:</label><br>
             <input id="fecha" type="date"><br>
         </div>
-
         <label for="horaInicio">Hora:</label><br>
         <input id="horaInicio" type="time"><br>
-        <input id="direccion" type="text" placeholder="Dirección"><br>
-        <input id="piso" type="text" placeholder="Piso"><br>
+
+        <div id="campoUbicacion">
+            <input id="direccion" type="text" placeholder="Dirección"><br>
+            <input id="piso" type="text" placeholder="Piso"><br>
+        </div>
+        
+
 
         <div id="camposOrden2">
             <label for="fechaSolicitud">Fecha de solicitud:</label><br>
@@ -190,6 +192,15 @@
         <datalist id="listaUnidades"></datalist>
         <button type="button" onclick="agregarFilaItem()">+ Agregar ítem</button><br><br>
 
+        <div id="campoGenerarEgreso">
+         <label style="font-weight:normal;">
+          <input type="checkbox" id="generarEgreso" checked style="width:auto; margin:0 6px 0 0;">
+          Generar también el Egreso de bodega con estos materiales (en el mismo PDF)
+         </label>
+          <p class="nota">Usa los mismos datos y materiales de la Orden, la relaciona con el Egreso y descuenta el inventario. Si la Orden no usa materiales de bodega, desmarca la casilla.</p>
+        </div>
+
+        
         <div id="campoCapturas">
             <h3>Capturas</h3>
             <div id="zonaPegado" tabindex="0">Insertar captura</div>
@@ -212,7 +223,7 @@
         <div id="listaDocumentos"></div>
     </section>
 
-    <!-- SECCIÓN 3: asignaciones -->
+    <!--SECCIÓN 3: HORARIOS -->
     <section id="horarios" style="display:none">
         <h2>Asignaciones</h2>
 
@@ -232,8 +243,10 @@
         <input type="date" id="fechaAsig"><br>
         <label for="horaInicioAsig">Hora:</label><br>
         <input type="time" id="horaInicioAsig"><br>
+        <label for="remitenteWA">Remitente:</label><br>
+        <input id="remitenteWA" type="text" placeholder="Nombre del remitente" oninput="guardarRemitente()"><br>
         <button onclick="agregarAsignacion()">Asignar</button>
-
+        
         <h3>Asignaciones</h3>
         <div id="listaAsignaciones"></div>
 

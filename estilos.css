@@ -424,3 +424,6 @@ footer {
 .miniatura { position: relative; width: 140px; border: 1px solid #d1d5db; border-radius: 6px; overflow: hidden; background: #fff; }
 .miniatura img { display: block; width: 100%; height: 100px; object-fit: cover; }
 .miniatura button { position: absolute; top: 4px; right: 4px; width: auto; margin: 0; padding: 2px 8px; font-size: 12px; background: #b91c1c; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+.item-categoria { display: none; flex: 1; min-width: 150px; margin-bottom: 0; }
+#itemsContainer.modo-ingreso .item-categoria { display: inline-block; }
+#itemsContainer.modo-ingreso .item-herramienta { display: none; }

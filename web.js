@@ -6,7 +6,7 @@ const TOKEN = '2026-Segura';
 
 // Versión de Code.gs que espera esta página. Si en Google quedó una implementación vieja,
 // el cartel de conexión lo avisa (ver probarConexion).
-const VERSION_SCRIPT_ESPERADA = '4';
+const VERSION_SCRIPT_ESPERADA = '5';
 
 // esta lista solo se usa para sembrar el modo local la primera vez.
 const PERSONAL_PREDETERMINADO = [
@@ -72,7 +72,6 @@ function ahoraLocal() {
     return `${hoyLocal()} ${dosDigitos(d.getHours())}:${dosDigitos(d.getMinutes())}:${dosDigitos(d.getSeconds())}`;
 }
 
-// REGLAS DEL INVENTARIO 
 
 // Un producto "tiene mínimo" solo si ese campo tiene un número (vacío = todavía no definido)
 function tieneMinimo(p) {
@@ -114,7 +113,6 @@ function alternarMenu() {
 }
 
 // NOTIFICACIONES EN PANTALLA
-
 function toast(mensaje, tipo = 'info') {
     let color = '#333';
     if (tipo === 'error') color = '#c0392b';
@@ -186,10 +184,12 @@ function siguienteCodigo(datos, prefijo) {
     return prefijo + String((numeros.length ? Math.max(...numeros) : 0) + 1).padStart(3, '0');
 }
 
-// Número de documento: ER001, ER002... (egresos) y OT001, OT002... (órdenes de trabajo)
+// Número de documento: ER001 (egresos), OT001 (órdenes de trabajo) e IN001 (ingresos)
+const PREFIJO_DOCUMENTO = { EGRESO: 'ER', ORDEN: 'OT', INGRESO: 'IN' };
+
 function siguienteNumero(docs, tipo) {
     const nums = docs.filter(d => d.Tipo === tipo).map(d => Number(String(d.Numero).replace(/\D/g, '')) || 0);
-    return (tipo === 'EGRESO' ? 'ER' : 'OT') + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0');
+    return PREFIJO_DOCUMENTO[tipo] + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0');
 }
 
 function lsAgregar(hoja, objeto) {
@@ -199,9 +199,6 @@ function lsAgregar(hoja, objeto) {
     lsSet(hoja, datos);
     return fila;
 }
-
-
-function registrarAccion(accion, entidad, referencia, detalle) { /* sin historial */ }
 
 function registrarMovimiento(tipo, codigo, producto, cantidad, documento, destino, responsable) {
     lsAgregar('Movimientos', {
@@ -221,51 +218,25 @@ const HOJAS_PROTEGIDAS = ['Movimientos', 'Documentos', 'DocumentosItems'];
 function localPost(body) {
     switch (body.accion) {
         case 'agregar': return localAgregar(body);
-        case 'ingresar':
-        case 'descontar': return localMoverStock(body);
+        case 'ajustar': return localAjustar(body);
         case 'minimo': return localMinimo(body);
         case 'quitar': return localQuitar(body);
         case 'documento': return localDocumento(body);
         case 'editar': return localEditar(body);
-        case 'registrar': return localRegistrar(body);
         case 'whatsapp': return { ok: false, error: 'El envío automático (UltraMsg) solo funciona conectado a Google Sheets' };
         default: return { ok: false, error: 'Acción desconocida' };
     }
 }
 
+// Solo Trabajadores y Asignaciones. Los productos nuevos entran por un documento de Ingreso.
 function localAgregar(body) {
     const { hoja, valores } = body;
+    if (hoja !== 'Trabajadores' && hoja !== 'Asignaciones') {
+        return { ok: false, error: 'Los productos nuevos y el stock entran por un documento de Ingreso' };
+    }
     const datos = lsGet(hoja);
 
-    if (hoja === 'Inventario') {
-        // valores = [producto, categoría (prefijo), unidad, cantidad, mínimo (o vacío)]
-        const nombre = String(valores[0]).trim();
-        const prefijo = String(valores[1]).trim().toUpperCase();
-        const unidad = String(valores[2] || 'Unidad').trim();
-        const cant = Number(valores[3]);
-        const minimo = (valores[4] === '' || valores[4] === null || valores[4] === undefined) ? '' : Number(valores[4]);
-
-        // Si el producto ya existe, se SUMA la cantidad en vez de duplicarlo
-        const existente = datos.find(d => String(d.Producto).trim().toLowerCase() === nombre.toLowerCase());
-        if (existente) {
-            existente.Cantidad = Number(existente.Cantidad) + cant;
-            if (minimo !== '') existente.StockMinimo = minimo;
-            lsSet(hoja, datos);
-            registrarMovimiento('INGRESO', existente.Codigo, existente.Producto, cant, '', 'Bodega', 'Sistema');
-            registrarAccion('INGRESO_STOCK', 'Inventario', existente.Codigo, existente.Producto + ': +' + cant);
-            return { ok: true, id: existente.Codigo, sumado: true };
-        }
-
-        const codigo = siguienteCodigo(datos, prefijo);
-        datos.push({ Codigo: codigo, Producto: nombre, Categoria: prefijo, Unidad: unidad, Cantidad: cant, StockMinimo: minimo });
-        lsSet(hoja, datos);
-        registrarMovimiento('INGRESO', codigo, nombre, cant, '', 'Bodega', 'Sistema');
-        registrarAccion('PRODUCTO_NUEVO', 'Inventario', codigo, nombre + ' | ' + cant + ' ' + unidad + ' | categoría ' + prefijo);
-        return { ok: true, id: codigo };
-    }
-
     const columnas = COLUMNAS_AGREGAR[hoja];
-    if (!columnas) return { ok: false, error: 'Hoja desconocida' };
 
     const fila = { ID: siguienteId(datos) };
     columnas.forEach((col, i) => { if (valores[i] !== undefined) fila[col] = valores[i]; });
@@ -273,37 +244,28 @@ function localAgregar(body) {
     datos.push(fila);
     lsSet(hoja, datos);
 
-    const etiquetas = { Trabajadores: 'TRABAJADOR_NUEVO', Asignaciones: 'ASIGNACION_NUEVA' };
-    registrarAccion(etiquetas[hoja], hoja, fila.ID, JSON.stringify(fila));
     return { ok: true, id: fila.ID };
 }
 
-// "id" es el CÓDIGO del producto (ej. E001)
-function localMoverStock(body) {
+// Ajuste de stock con motivo obligatorio (igual que accionAjustar de Code.gs). "id" es el CÓDIGO del producto
+function localAjustar(body) {
     const datos = lsGet('Inventario');
     const prod = datos.find(d => String(d.Codigo) === String(body.id));
     if (!prod) return { ok: false, error: 'Producto no encontrado' };
 
-    const cant = Number(body.cantidad);
-    if (!(cant > 0)) return { ok: false, error: 'Cantidad inválida' };
+    const nueva = Number(body.cantidad);
+    if (body.cantidad === '' || body.cantidad === null || isNaN(nueva) || nueva < 0) return { ok: false, error: 'Cantidad real inválida' };
+    const motivo = String(body.motivo || '').trim();
+    if (!motivo) return { ok: false, error: 'Escribe el motivo del ajuste' };
 
-    const entra = body.accion === 'ingresar';
-    if (!entra && cant > Number(prod.Cantidad)) {
-        return { ok: false, error: `Stock insuficiente de "${prod.Producto}" (hay ${prod.Cantidad})` };
-    }
+    const anterior = Number(prod.Cantidad);
+    const delta = nueva - anterior;
+    if (delta === 0) return { ok: false, error: 'La cantidad real es igual a la registrada (' + anterior + ')' };
 
-    prod.Cantidad = entra ? Number(prod.Cantidad) + cant : Number(prod.Cantidad) - cant;
+    prod.Cantidad = nueva;
     lsSet('Inventario', datos);
-
-    registrarMovimiento(
-        entra ? 'INGRESO' : 'EGRESO', prod.Codigo, prod.Producto, cant,
-        body.documento || '',
-        body.destino || (entra ? 'Bodega' : 'Salida manual'),
-        body.responsable || (entra ? 'Sistema' : 'Bodega')
-    );
-    registrarAccion(entra ? 'INGRESO_STOCK' : 'EGRESO_STOCK', 'Inventario', prod.Codigo,
-        prod.Producto + ': ' + (entra ? '+' : '-') + cant + ' (queda ' + prod.Cantidad + ')');
-    return { ok: true, nueva: prod.Cantidad, minimo: tieneMinimo(prod) ? Number(prod.StockMinimo) : null, producto: prod.Producto };
+    registrarMovimiento('AJUSTE', prod.Codigo, prod.Producto, delta, '', 'Ajuste: ' + motivo, body.responsable || 'Bodega');
+    return { ok: true, anterior: anterior, nueva: nueva, delta: delta, producto: prod.Producto };
 }
 
 function localMinimo(body) {
@@ -313,7 +275,6 @@ function localMinimo(body) {
     const valor = (body.cantidad === '' || body.cantidad === null) ? '' : Number(body.cantidad);
     prod.StockMinimo = valor;
     lsSet('Inventario', datos);
-    registrarAccion('MINIMO_EDITADO', 'Inventario', body.id, prod.Producto + ': mínimo = ' + (valor === '' ? '(sin mínimo)' : valor));
     return { ok: true };
 }
 
@@ -326,19 +287,19 @@ function localQuitar(body) {
     const datos = lsGet(hoja);
     const antes = datos.find(d => String(d[llave]) === String(body.id));
     if (!antes) return { ok: false, error: 'No encontrado' };
+    if (hoja === 'Inventario' && Number(antes.Cantidad) > 0) {
+        return { ok: false, error: 'No se puede quitar el producto porque tiene ' + Number(antes.Cantidad) + ' en stock. Primero ajusta su cantidad a 0 con un motivo' };
+    }
 
     lsSet(hoja, datos.filter(d => String(d[llave]) !== String(body.id)));
-    const etiquetas = { Inventario: 'PRODUCTO_ELIMINADO', Asignaciones: 'ASIGNACION_ELIMINADA', Trabajadores: 'TRABAJADOR_ELIMINADO' };
-    registrarAccion(etiquetas[hoja] || 'REGISTRO_ELIMINADO', hoja, body.id, JSON.stringify(antes));
     return { ok: true };
 }
 
 const COLUMNAS_DOCUMENTO = ['ID', 'Tipo', 'Numero', 'FechaCreacion', 'Fecha', 'HoraInicio', 'HoraFin', 'Direccion', 'Piso',
     'TipoObra', 'Especialidad', 'TipoMantenimiento', 'Estado', 'FechaSolicitud', 'FechaCulminacion',
-    'RecibidoPor', 'ResponsableNombre', 'ResponsableCargo', 'AsignacionID', 'OrdenRelacionada', 'Personal'];
+    'RecibidoPor', 'ResponsableNombre', 'ResponsableCargo', 'AsignacionID', 'OrdenRelacionada', 'Personal', 'Proveedor', 'Factura'];
 
-// Genera un documento o, si llega body.id, EDITA uno ya generado (mismo número). Igual que accionDocumento de Code.gs:
-// al editar solo se mueve la DIFERENCIA de stock respecto a lo que el documento ya había descontado.
+// Genera un documento (Egreso, Orden o Ingreso) y ajusta el inventario según corresponda. 
 function localDocumento(body) {
     const d = body.documento || {};
     const items = body.items || [];
@@ -352,15 +313,15 @@ function localDocumento(body) {
         tipo = existente.Tipo;
         numero = existente.Numero;
     }
-    if (tipo !== 'EGRESO' && tipo !== 'ORDEN') return { ok: false, error: 'Tipo de documento inválido' };
+    if (!PREFIJO_DOCUMENTO[tipo]) return { ok: false, error: 'Tipo de documento inválido' };
     if (!editando) numero = siguienteNumero(docs, tipo);
-    const ref = numero;   // el número ya es único (ER001 / OT001) y sirve de referencia en Movimientos e Historial
+    const ref = numero;   // el número ya es único (ER001 / OT001 / IN001) y sirve de referencia en Movimientos
 
-    // Lo que este documento ya había descontado (neto: egresos menos devoluciones), por código
+    // Lo que este documento ya había movido (neto, con las correcciones), por código
     const previo = {};
-    if (editando && tipo === 'EGRESO') {
+    if (editando && (tipo === 'EGRESO' || tipo === 'INGRESO')) {
         lsGet('Movimientos').filter(m => m.Documento === ref).forEach(m => {
-            previo[m.Codigo] = (previo[m.Codigo] || 0) + (m.Tipo === 'EGRESO' ? 1 : -1) * Number(m.Cantidad);
+            previo[m.Codigo] = (previo[m.Codigo] || 0) + (m.Tipo === tipo ? 1 : -1) * Number(m.Cantidad);
         });
     }
 
@@ -369,6 +330,7 @@ function localDocumento(body) {
     lsGet('Inventario').forEach(p => { inventario[String(p.Codigo)] = p; });
     const plan = {};
     const noDescontados = [];
+    const nuevos = [];   // materiales de un Ingreso que todavía no existen
     if (tipo === 'EGRESO' && body.descontar) {
         for (const it of items) {
             if (!String(it.Material || '').trim()) continue;
@@ -387,6 +349,56 @@ function localDocumento(body) {
             }
         }
     }
+    if (tipo === 'INGRESO') {
+        const prefijos = localGet('Categorias').map(c => String(c.Prefijo));
+        const porNombre = {};
+        Object.keys(inventario).forEach(c => { porNombre[String(inventario[c].Producto).trim().toLowerCase()] = inventario[c]; });
+        const nuevosPorNombre = {};
+        for (const it of items) {
+            const nombre = String(it.Material || '').trim();
+            if (!nombre) continue;
+            const cant = Number(it.Cantidad);
+            if (!(cant > 0)) return { ok: false, error: 'Escribe una cantidad válida para "' + nombre + '"' };
+            const prod = (it.Codigo && inventario[String(it.Codigo)]) || porNombre[nombre.toLowerCase()];
+            if (prod) {
+                if (!plan[prod.Codigo]) plan[prod.Codigo] = { producto: prod, cantidad: 0 };
+                plan[prod.Codigo].cantidad += cant;
+            } else if (nuevosPorNombre[nombre.toLowerCase()]) {
+                nuevosPorNombre[nombre.toLowerCase()].cantidad += cant;
+            } else {
+                const prefijo = String(it.Categoria || '').trim().toUpperCase();
+                if (!prefijos.includes(prefijo)) return { ok: false, error: '"' + nombre + '" es un material nuevo: elige su categoría' };
+                const nuevo = { producto: nombre, categoria: prefijo, unidad: String(it.Unidad || 'Unidad').trim() || 'Unidad', cantidad: cant };
+                nuevosPorNombre[nombre.toLowerCase()] = nuevo;
+                nuevos.push(nuevo);
+            }
+        }
+        // Al corregir un Ingreso no se puede quitar stock que ya salió de bodega
+        const codigos = Object.keys(plan).concat(Object.keys(previo).filter(c => !(c in plan)));
+        for (const codigo of codigos) {
+            const prod = inventario[codigo];
+            if (!prod) continue;
+            const queda = Number(prod.Cantidad) + (plan[codigo] ? plan[codigo].cantidad : 0) - (previo[codigo] || 0);
+            if (queda < 0) {
+                return { ok: false, error: 'No se puede corregir el Ingreso: de "' + prod.Producto + '" ya salió parte del stock (hay ' + prod.Cantidad + ')' };
+            }
+        }
+    }
+
+    // 1b) Ingreso: se crean los productos nuevos para conocer su código
+    const inv = lsGet('Inventario');
+    const creados = [];
+    nuevos.forEach(n => {
+        n.codigo = siguienteCodigo(inv, n.categoria);
+        inv.push({ Codigo: n.codigo, Producto: n.producto, Categoria: n.categoria, Unidad: n.unidad, Cantidad: n.cantidad, StockMinimo: '' });
+        registrarMovimiento('INGRESO', n.codigo, n.producto, n.cantidad, ref, editando ? 'Corrección ' + ref : (d.Proveedor || 'Bodega'), d.RecibidoPor || 'Bodega');
+        creados.push({ codigo: n.codigo, producto: n.producto });
+    });
+    const codigoDe = it => {
+        const nombre = String(it.Material || '').trim().toLowerCase();
+        const n = nuevos.find(x => x.producto.toLowerCase() === nombre);
+        return n ? n.codigo : (it.Codigo || '');
+    };
 
     // 2) Guardar el documento y sus ítems
     const personal = Array.isArray(d.Personal) ? d.Personal.join('; ') : (d.Personal || '');
@@ -413,41 +425,29 @@ function localDocumento(body) {
     }
     items.forEach(it => {
         lsAgregar('DocumentosItems', {
-            DocumentoID: docId, Codigo: it.Codigo || '', Material: it.Material || '', Herramienta: it.Herramienta || '',
+            DocumentoID: docId, Codigo: codigoDe(it), Material: it.Material || '', Herramienta: it.Herramienta || '',
             Cantidad: it.Cantidad === '' ? '' : it.Cantidad, Unidad: it.Unidad || ''
         });
     });
 
-    // 3) Ajuste del inventario: solo la diferencia entre lo ya descontado y lo que se descuenta ahora
+    // 3) Ajuste del inventario: solo la diferencia entre lo que el documento ya había movido y lo que mueve ahora
     const descuentos = [];
-    const inv = lsGet('Inventario');
     const codigosAfectados = Object.keys(previo).concat(Object.keys(plan).filter(c => !(c in previo)));
     codigosAfectados.forEach(codigo => {
         const prod = inv.find(x => String(x.Codigo) === codigo);
         if (!prod) return;
-        const delta = (previo[codigo] || 0) - (plan[codigo] ? plan[codigo].cantidad : 0);   // + devuelve, - descuenta
+        const diferencia = (plan[codigo] ? plan[codigo].cantidad : 0) - (previo[codigo] || 0);
+        const delta = tipo === 'INGRESO' ? diferencia : -diferencia;   // + sube el stock, - lo baja
         if (delta === 0) return;
         prod.Cantidad = Number(prod.Cantidad) + delta;
-        const destino = editando ? 'Corrección ' + ref : (d.OrdenRelacionada || '');
+        const destino = editando ? 'Corrección ' + ref : (tipo === 'INGRESO' ? (d.Proveedor || 'Bodega') : (d.OrdenRelacionada || ''));
         registrarMovimiento(delta > 0 ? 'INGRESO' : 'EGRESO', codigo, prod.Producto, Math.abs(delta), ref, destino, d.RecibidoPor || 'Bodega');
-        registrarAccion(delta > 0 ? 'INGRESO_STOCK' : 'EGRESO_STOCK', 'Inventario', codigo,
-            prod.Producto + ': ' + (delta > 0 ? '+' : '-') + Math.abs(delta) + ' (queda ' + prod.Cantidad + ') por ' + ref);
-        if (plan[codigo]) descuentos.push({ producto: prod.Producto, nueva: prod.Cantidad, minimo: tieneMinimo(prod) ? Number(prod.StockMinimo) : null });
+        if (tipo === 'EGRESO' && plan[codigo]) descuentos.push({ producto: prod.Producto, nueva: prod.Cantidad, minimo: tieneMinimo(prod) ? Number(prod.StockMinimo) : null });
     });
     lsSet('Inventario', inv);
 
-    registrarAccion(editando ? 'DOCUMENTO_EDITADO' : 'DOCUMENTO_GENERADO', 'Documentos', ref,
-        tipo + ' N° ' + numero + ' con ' + items.length + ' ítem(s)' + (body.descontar ? ', con descuento de inventario' : '') +
-        (d.OrdenRelacionada ? ', relacionado con la orden ' + d.OrdenRelacionada : '') +
-        (d.AsignacionID ? ', asignación ' + d.AsignacionID : ''));
 
-    return { ok: true, numero: numero, descuentos: descuentos, noDescontados: noDescontados };
-}
-
-function localRegistrar(body) {
-    const v = body.valores || {};
-    registrarAccion(String(v.Accion || 'ACCION'), String(v.Entidad || ''), String(v.Referencia || ''), String(v.Detalle || ''));
-    return { ok: true };
+    return { ok: true, numero: numero, descuentos: descuentos, noDescontados: noDescontados, creados: creados };
 }
 
 function localEditarTelefono(body) {
@@ -456,7 +456,6 @@ function localEditarTelefono(body) {
     if (!t) return { ok: false, error: 'Trabajador no encontrado' };
     t.Telefono = String((body.valores || {}).Telefono || '').replace(/\D/g, '');
     lsSet('Trabajadores', datos);
-    registrarAccion('TELEFONO_EDITADO', 'Trabajadores', body.id, t.Nombre + ': ' + (t.Telefono || '(sin número)'));
     return { ok: true };
 }
 
@@ -471,11 +470,9 @@ function localEditar(body) {
     if (!nombre) return { ok: false, error: 'El nombre no puede quedar vacío' };
     const otro = datos.find(p => String(p.Codigo) !== String(body.id) && String(p.Producto).trim().toLowerCase() === nombre.toLowerCase());
     if (otro) return { ok: false, error: 'Ya existe otro producto con ese nombre (' + otro.Codigo + ')' };
-    const antes = prod.Producto + ' | ' + prod.Unidad;
     prod.Producto = nombre;
     prod.Unidad = unidad;
     lsSet('Inventario', datos);
-    registrarAccion('PRODUCTO_EDITADO', 'Inventario', body.id, 'antes: ' + antes + ' → ahora: ' + nombre + ' | ' + unidad);
     return { ok: true };
 }
 
@@ -555,7 +552,7 @@ function mostrarEstado(texto, tipo) {
     aviso.textContent = texto;
 }
 
-// UltraMSG (coge.gs)- WhatsApp usa solo el enlace wa.me.
+// ¿El Code.gs desplegado tiene UltraMsg configurado? (lo dice el ping). Si no, WhatsApp usa solo el enlace wa.me.
 let ultramsgDisponible = false;
 
 // Comprueba la conexión con Google Sheets y avisa de lo que falte (clave, versión del script, hojas)
@@ -569,7 +566,7 @@ async function probarConexion() {
         if (r.error && r.error.startsWith('No autorizado')) {
             return mostrarEstado('Conexión rechazada: la clave TOKEN de web.js no es igual a la de Code.gs.', 'error');
         }
-    
+        // Un script viejo no entiende "ping" y contesta "Hoja desconocida" (o no manda versión)
         if (r.error === 'Hoja desconocida' || r.version === undefined) {
             return mostrarEstado('La URL de URL_SCRIPT responde con un Code.gs ANTIGUO (sin "ping"). Guardar el código en Apps Script no basta: ve a Implementar → Administrar implementaciones → ✎ Editar → Versión: «Nueva versión» → Implementar, y comprueba que la URL /exec de web.js sea la de ESA implementación.', 'alerta');
         }
@@ -578,6 +575,9 @@ async function probarConexion() {
         }
         if (r.faltan && r.faltan.length) {
             return mostrarEstado('Faltan hojas en el Excel: ' + r.faltan.join(', ') + '. En Apps Script ejecuta configurarHojas.', 'alerta');
+        }
+        if (r.faltanColumnas && r.faltanColumnas.length) {
+            return mostrarEstado('Faltan columnas en el Excel: ' + r.faltanColumnas.join(', ') + '. En Apps Script ejecuta configurarHojas.', 'alerta');
         }
         ultramsgDisponible = !!r.ultramsg;
         mostrarEstado('Conectado a Google Sheets ✔ Los datos se guardan en la hoja de cálculo.' +

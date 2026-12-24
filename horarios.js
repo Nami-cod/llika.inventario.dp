@@ -200,8 +200,7 @@ async function agregarAsignacion() {
     }
 }
 
-// enlace wa.me -  si WhatsApp no está disponible el sistema sigue igual.
-const CODIGO_PAIS = '593';
+const CODIGO_PAIS = '593';   
 
 // Devuelve el número solo con dígitos y con código de país (593...), o '' si no es válido
 function telefonoValido(texto) {
@@ -241,6 +240,7 @@ function cambiarTelefonoElegido() {
 
 function textoWhatsApp(a) {
     const horas = a.HoraInicio || '';
+    const remitente = document.getElementById('remitenteWA').value.trim();
     return [
         `Hola ${nombreTrabajador(a.TrabajadorID)}, se te asignó este trabajo:`,
         `• Tarea: ${a.Tarea}`,
@@ -248,9 +248,25 @@ function textoWhatsApp(a) {
         `• Piso: ${a.Piso || '-'}`,
         `• Día: ${a.Fecha}`,
         `• Hora: ${horas}`,
+        ...(remitente ? [`Remitente: ${remitente}`] : []),
         `(Asignación N° ${a.ID})`
     ].join('\n');
 }
+
+// Remitente del mensaje de WhatsApp: se escribe una vez y el navegador lo recuerda
+const CLAVE_REMITENTE = 'remitenteWhatsApp';
+
+function guardarRemitente() {
+    try { localStorage.setItem(CLAVE_REMITENTE, document.getElementById('remitenteWA').value.trim()); } catch (e) { /* sin almacenamiento: no se recuerda */ }
+}
+
+function cargarRemitente() {
+    try {
+        const guardado = localStorage.getItem(CLAVE_REMITENTE);
+        if (guardado) document.getElementById('remitenteWA').value = guardado;
+    } catch (e) { /* sin almacenamiento */ }
+}
+cargarRemitente();
 
 async function enviarWhatsApp(idAsignacion) {
     const a = (await apiGet('Asignaciones')).find(x => String(x.ID) === String(idAsignacion));
